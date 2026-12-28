@@ -1,0 +1,571 @@
+================================================================================
+EVENT LIKES & COMMENTS API DOCUMENTATION
+Base URL: /api/events
+Auth (users): whatsapp_number (must be a registered submission)
+Auth (admin): Authorization: Bearer <admin_jwt>
+================================================================================
+
+GENERAL NOTES
+-------------
+1. Identity for like/comment actions is the user's WhatsApp number.
+   - User must already exist in submissions.
+   - If not registered, API returns 403 with:
+     {
+       "success": false,
+       "registered": false,
+       "redirectToRegister": true,
+       "message": "..."
+     }
+
+2. :id in paths is the numeric event ID (except GET event detail, which also
+   accepts slug).
+
+3. Event list/detail responses now include:
+   - likeCount
+   - commentCount
+   - likedByMe (only on GET /api/events/:id when whatsapp_number query is passed)
+
+4. Comment max length: 1000 characters.
+
+5. parentId:
+   - Omit / null  => top-level comment on the event
+   - Set to a comment id => reply to that comment
+   - Only 1 reply level is allowed (cannot reply to a reply)
+
+
+================================================================================
+A) LIKES
+================================================================================
+
+--------------------------------------------------------------------------------
+1) LIKE AN EVENT
+--------------------------------------------------------------------------------
+Method : POST
+URL    : /api/events/:id/likes
+Auth   : Public (registered user via WhatsApp)
+Desc   : Likes an event. Idempotent — liking again returns alreadyLiked=true.
+
+Path params:
+  id (number) - Event ID
+
+Headers:
+  Content-Type: application/json
+
+Request body:
+{
+  "whatsapp_number": "9876543210"
+}
+
+Success response (201 first like / 200 already liked):
+{
+  "success": true,
+  "registered": true,
+  "alreadyLiked": false,
+  "message": "Event liked successfully.",
+  "data": {
+    "eventId": 5,
+    "submissionId": 12,
+    "liked": true,
+    "likeCount": 8
+  }
+}
+
+
+--------------------------------------------------------------------------------
+2) UNLIKE AN EVENT
+--------------------------------------------------------------------------------
+Method : DELETE
+URL    : /api/events/:id/likes
+Auth   : Public (registered user via WhatsApp)
+Desc   : Removes the user's like from the event.
+
+Path params:
+  id (number) - Event ID
+
+Headers:
+  Content-Type: application/json
+
+Request body:
+{
+  "whatsapp_number": "9876543210"
+}
+
+Success response (200):
+{
+  "success": true,
+  "registered": true,
+  "message": "Like removed successfully.",
+  "data": {
+    "eventId": 5,
+    "submissionId": 12,
+    "liked": false,
+    "likeCount": 7
+  }
+}
+
+
+--------------------------------------------------------------------------------
+3) CHECK IF USER LIKED AN EVENT
+--------------------------------------------------------------------------------
+Method : GET
+URL    : /api/events/:id/likes/check
+Auth   : Public
+Desc   : Checks whether a WhatsApp user has liked the event.
+
+Path params:
+  id (number) - Event ID
+
+Query params:
+  whatsapp_number (required) - e.g. 9876543210
+
+Example:
+  GET /api/events/5/likes/check?whatsapp_number=9876543210
+
+Success response (registered user):
+{
+  "success": true,
+  "registered": true,
+  "liked": true,
+  "redirectToRegister": false,
+  "data": {
+    "eventId": 5,
+    "submissionId": 12,
+    "likeCount": 8
+  }
+}
+
+Success response (not registered):
+{
+  "success": true,
+  "registered": false,
+  "liked": false,
+  "redirectToRegister": true,
+  "data": {
+    "eventId": 5,
+    "likeCount": 8
+  }
+}
+
+
+--------------------------------------------------------------------------------
+4) LIST PEOPLE WHO LIKED AN EVENT
+--------------------------------------------------------------------------------
+Method : GET
+URL    : /api/events/:id/likes
+Auth   : Public
+Desc   : Paginated list of users who liked the event (id, name, likedAt only).
+
+Path params:
+  id (number) - Event ID
+
+Query params:
+  page  (optional, default 1)
+  limit (optional, default 10, max 100)
+
+Example:
+  GET /api/events/5/likes?page=1&limit=10
+
+Success response (200):
+{
+  "success": true,
+  "event": {
+    "id": 5,
+    "title": "Live Music Night",
+    "likeCount": 8
+  },
+  "count": 2,
+  "pagination": {
+    "total": 8,
+    "page": 1,
+    "limit": 10,
+    "totalPages": 1,
+    "hasNextPage": false,
+    "hasPrevPage": false
+  },
+  "data": [
+    {
+      "id": 12,
+      "name": "Rushi",
+      "likedAt": "2026-09-09T07:30:00.000Z"
+    }
+  ]
+}
+
+
+================================================================================
+B) COMMENTS
+================================================================================
+
+--------------------------------------------------------------------------------
+5) GET COMMENTS FOR AN EVENT
+--------------------------------------------------------------------------------
+Method : GET
+URL    : /api/events/:id/comments
+Auth   : Public
+Desc   : Returns top-level comments with nested replies.
+         Soft-deleted comments with replies appear as body="[deleted]".
+
+Path params:
+  id (number) - Event ID
+
+Query params:
+  page  (optional, default 1)
+  limit (optional, default 10, max 100)
+  sort  (optional: "newest" | "oldest", default "newest")
+
+Example:
+  GET /api/events/5/comments?page=1&limit=10&sort=newest
+
+Success response (200):
+{
+  "success": true,
+  "event": {
+    "id": 5,
+    "title": "Live Music Night",
+    "commentCount": 3
+  },
+  "count": 1,
+  "pagination": { "...": "..." },
+  "data": [
+    {
+      "id": 101,
+      "eventId": 5,
+      "parentId": null,
+      "body": "Looking forward to this!",
+      "isEdited": false,
+      "isDeleted": false,
+      "createdAt": "2026-09-09T08:00:00.000Z",
+      "updatedAt": "2026-09-09T08:00:00.000Z",
+      "author": {
+        "id": 12,
+        "name": "Rushi"
+      },
+      "replyCount": 1,
+      "replies": [
+        {
+          "id": 102,
+          "eventId": 5,
+          "parentId": 101,
+          "body": "Same here!",
+          "isEdited": false,
+          "isDeleted": false,
+          "createdAt": "2026-09-09T08:10:00.000Z",
+          "updatedAt": "2026-09-09T08:10:00.000Z",
+          "author": {
+            "id": 15,
+            "name": "Aisha"
+          },
+          "replyCount": 0,
+          "replies": []
+        }
+      ]
+    }
+  ]
+}
+
+
+--------------------------------------------------------------------------------
+6) ADD A COMMENT (TOP-LEVEL)
+--------------------------------------------------------------------------------
+Method : POST
+URL    : /api/events/:id/comments
+Auth   : Public (registered user via WhatsApp)
+Desc   : Creates a new top-level comment on the event.
+
+Path params:
+  id (number) - Event ID
+
+Headers:
+  Content-Type: application/json
+
+Request body:
+{
+  "whatsapp_number": "9876543210",
+  "body": "This event looks amazing!"
+}
+
+Optional:
+  "parentId": null
+
+Success response (201):
+{
+  "success": true,
+  "registered": true,
+  "message": "Comment added successfully.",
+  "data": {
+    "id": 101,
+    "eventId": 5,
+    "parentId": null,
+    "body": "This event looks amazing!",
+    "isEdited": false,
+    "isDeleted": false,
+    "createdAt": "...",
+    "updatedAt": "...",
+    "author": {
+      "id": 12,
+      "name": "Rushi"
+    },
+    "replyCount": 0,
+    "replies": []
+  },
+  "meta": {
+    "commentCount": 4
+  }
+}
+
+
+--------------------------------------------------------------------------------
+7) REPLY TO A COMMENT
+--------------------------------------------------------------------------------
+Method : POST
+URL    : /api/events/:id/comments
+Auth   : Public (registered user via WhatsApp)
+Desc   : Creates a reply under an existing top-level comment.
+         parentId must be a top-level comment on the same event.
+
+Path params:
+  id (number) - Event ID
+
+Headers:
+  Content-Type: application/json
+
+Request body:
+{
+  "whatsapp_number": "9876543210",
+  "body": "Totally agree with you!",
+  "parentId": 101
+}
+
+Notes:
+  - parentId = ID of the comment you are replying to
+  - Cannot reply to a reply (one nesting level only)
+  - Cannot reply to a deleted comment
+
+Success response (201):
+{
+  "success": true,
+  "registered": true,
+  "message": "Reply added successfully.",
+  "data": {
+    "id": 102,
+    "eventId": 5,
+    "parentId": 101,
+    "body": "Totally agree with you!",
+    "...": "..."
+  },
+  "meta": {
+    "commentCount": 5
+  }
+}
+
+
+--------------------------------------------------------------------------------
+8) EDIT OWN COMMENT
+--------------------------------------------------------------------------------
+Method : PUT
+URL    : /api/events/:id/comments/:commentId
+Auth   : Public (registered user via WhatsApp)
+Desc   : Edits the user's own comment. Sets isEdited=true.
+         Cannot edit deleted comments. Cannot edit someone else's comment.
+
+Path params:
+  id        (number) - Event ID
+  commentId (number) - Comment ID
+
+Headers:
+  Content-Type: application/json
+
+Request body:
+{
+  "whatsapp_number": "9876543210",
+  "body": "Updated comment text"
+}
+
+Success response (200):
+{
+  "success": true,
+  "message": "Comment updated successfully.",
+  "data": {
+    "id": 101,
+    "body": "Updated comment text",
+    "isEdited": true,
+    "...": "..."
+  }
+}
+
+
+--------------------------------------------------------------------------------
+9) DELETE OWN COMMENT (SOFT DELETE)
+--------------------------------------------------------------------------------
+Method : DELETE
+URL    : /api/events/:id/comments/:commentId
+Auth   : Public (registered user via WhatsApp)
+Desc   : Soft-deletes the user's own comment (deleted_at set).
+         Body becomes "[deleted]" in threads that still have replies.
+
+Path params:
+  id        (number) - Event ID
+  commentId (number) - Comment ID
+
+Headers:
+  Content-Type: application/json
+
+Request body:
+{
+  "whatsapp_number": "9876543210"
+}
+
+Success response (200):
+{
+  "success": true,
+  "message": "Comment deleted successfully.",
+  "data": {
+    "id": 101,
+    "body": "[deleted]",
+    "isDeleted": true,
+    "author": null,
+    "...": "..."
+  },
+  "meta": {
+    "commentCount": 4
+  }
+}
+
+
+--------------------------------------------------------------------------------
+10) ADMIN MODERATE / DELETE COMMENT (SOFT DELETE)
+--------------------------------------------------------------------------------
+Method : DELETE
+URL    : /api/events/:id/comments/:commentId/moderate
+Auth   : Admin JWT required
+Desc   : Soft-deletes any comment on the event (moderation).
+
+Path params:
+  id        (number) - Event ID
+  commentId (number) - Comment ID
+
+Headers:
+  Authorization: Bearer <admin_jwt>
+  Content-Type: application/json
+
+Request body:
+  (not required)
+
+Success response (200):
+{
+  "success": true,
+  "message": "Comment moderated successfully.",
+  "data": {
+    "id": 101,
+    "body": "[deleted]",
+    "isDeleted": true,
+    "...": "..."
+  },
+  "meta": {
+    "commentCount": 4
+  }
+}
+
+
+================================================================================
+C) EVENT DETAIL (ENGAGEMENT FIELDS)
+================================================================================
+
+--------------------------------------------------------------------------------
+11) GET EVENT BY ID / SLUG (WITH OPTIONAL likedByMe)
+--------------------------------------------------------------------------------
+Method : GET
+URL    : /api/events/:id
+Auth   : Public
+Desc   : Returns event details including likeCount and commentCount.
+         Pass whatsapp_number to also get likedByMe.
+
+Path params:
+  id - numeric event ID or event slug
+
+Query params:
+  whatsapp_number (optional)
+
+Example:
+  GET /api/events/5?whatsapp_number=9876543210
+
+Relevant fields in data:
+{
+  "success": true,
+  "data": {
+    "id": 5,
+    "title": "Live Music Night",
+    "likeCount": 8,
+    "commentCount": 4,
+    "interestedCount": 20,
+    "likedByMe": true,
+    "...": "other event fields"
+  }
+}
+
+
+================================================================================
+D) COMMON ERROR RESPONSES
+================================================================================
+
+400 Validation failed:
+{
+  "success": false,
+  "message": "Validation failed. Please check your inputs.",
+  "errors": {
+    "whatsapp_number": "WhatsApp number is required",
+    "body": "Comment body is required",
+    "parentId": "Only one level of replies is allowed"
+  }
+}
+
+403 Not registered:
+{
+  "success": false,
+  "registered": false,
+  "redirectToRegister": true,
+  "message": "You need to register before liking this event."
+}
+
+403 Not own comment:
+{
+  "success": false,
+  "message": "You can only edit your own comments."
+}
+
+404 Not found:
+{
+  "success": false,
+  "message": "Event with ID 5 not found."
+}
+
+401 Admin only (moderate route):
+{
+  "success": false,
+  "message": "Access denied. Authorization token missing or invalid."
+}
+
+
+================================================================================
+E) QUICK REFERENCE
+================================================================================
+
+LIKES
+  POST   /api/events/:id/likes
+  DELETE /api/events/:id/likes
+  GET    /api/events/:id/likes/check?whatsapp_number=
+  GET    /api/events/:id/likes?page=&limit=
+
+COMMENTS
+  GET    /api/events/:id/comments?page=&limit=&sort=
+  POST   /api/events/:id/comments
+  PUT    /api/events/:id/comments/:commentId
+  DELETE /api/events/:id/comments/:commentId
+  DELETE /api/events/:id/comments/:commentId/moderate   (admin)
+
+EVENT DETAIL
+  GET    /api/events/:id?whatsapp_number=
+
+================================================================================
+END OF DOCUMENT
+================================================================================
