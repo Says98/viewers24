@@ -602,7 +602,7 @@ export const AdminWhatsAppPage = () => {
                 value={instanceName}
                 onChange={(event) => setInstanceName(event.target.value)}
                 placeholder="event-announcements"
-                pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,49}"
+                pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,49}"
                 required
               />
             </label>

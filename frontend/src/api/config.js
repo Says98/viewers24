@@ -1,5 +1,5 @@
 // Centralized API Configuration
-const DEFAULT_BASE_URL = import.meta.env.DEV ? '' : 'https://iis.net.in/viewers-24';
+const DEFAULT_BASE_URL = import.meta.env.DEV ? '' : 'https://viewers24.com';
 const RAW_BASE_URL = import.meta.env.VITE_API_BASE_URL || DEFAULT_BASE_URL;
 
 // Clean trailing slash from base URL
