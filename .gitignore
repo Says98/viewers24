@@ -13,7 +13,7 @@ frontend/node_modules/
 # Build outputs
 backend/dist/
 backend/build/
-frontend/dist/
+# frontend/dist/ - Commented to include production build in repo
 frontend/build/
 
 # Logs
